@@ -21,6 +21,7 @@ func main() {
 	// MQTT Broker for IoT Devices
 	mq := mqtt.New(nil)
 	_ = mq.AddHook(new(auth.AllowHook), nil)
+	_ = mq.AddHook(new(LogHook), nil)
 	_ = mq.AddListener(listeners.NewTCP(listeners.Config{ID: "tcp", Address: ":1883"}))
 	go func() { _ = mq.Serve() }()
 
