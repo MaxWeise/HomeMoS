@@ -20,5 +20,17 @@ services:
       timeout: 5s
       retries: 10
 
+  migrations:
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+        restart: true
+    image: ghcr.io/kukymbr/goose-docker:3.28.0
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: "host=timescaledb port=5432 user=${POSTGRES_USER} password=${POSTGRES_PASSWORD} dbname=${POSTGRES_DB} sslmode=disable"
+    volumes:
+      - ./migrations:/migrations
+
 volumes:
   tsdata:
