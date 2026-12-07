@@ -1,0 +1,24 @@
+services:
+  timescaledb:
+    image: timescale/timescaledb:2.26.1-pg18
+    container_name: timescaledb-sensor-data
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing the value for POSTGRES_PASSWORD in environment file.}
+      POSTGRES_DB: ${POSTGRES_DB}
+      PGDATA: /var/lib/postgresql/data
+      TIMESCALEDB_TELEMETRY: "off"
+    ports:
+      - "5433:5432"
+    volumes:
+      - tsdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d   # optional: SQL-Skripte beim ersten Start
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  tsdata:
