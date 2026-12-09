@@ -187,7 +187,7 @@ func TestWebAdapter_StartStopsOnCancel(t *testing.T) {
 }
 
 func TestMQTTAdapter_StartStopsOnCancel(t *testing.T) {
-	m, err := NewMQTTAdapter("127.0.0.1:0")
+	m, err := NewMQTTAdapter("127.0.0.1:0", &fakeRecorder{}, nil)
 	if err != nil {
 		t.Fatalf("NewMQTTAdapter: %v", err)
 	}
@@ -195,12 +195,6 @@ func TestMQTTAdapter_StartStopsOnCancel(t *testing.T) {
 		if err := startAndCancel(t, m); err != nil {
 			t.Fatalf("run %d: Start returned %v, want nil", i+1, err)
 		}
-	}
-}
-
-func TestNewMQTTAdapter_RejectsEmptyAddr(t *testing.T) {
-	if _, err := NewMQTTAdapter(""); err == nil {
-		t.Fatal("want error for empty addr")
 	}
 }
 

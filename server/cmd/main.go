@@ -40,14 +40,14 @@ func main() {
 	defer measurementStore.Close()
 
 	// Service Setup
-	measurementService := services.NewMeasurementService(measurementStore)
+	measurementService := services.NewMeasurementService(measurementStore, measurementStore)
 
 	// Inbound Adapters: each one only gets the ports it needs.
 	web, err := adapters.NewWebAdapter(httpAddr, measurementService)
 	if err != nil {
 		log.Fatalf("create web adapter: %v", err)
 	}
-	mq, err := adapters.NewMQTTAdapter(mqttAddr)
+	mq, err := adapters.NewMQTTAdapter(mqttAddr, measurementService, logger)
 	if err != nil {
 		log.Fatalf("create mqtt adapter: %v", err)
 	}

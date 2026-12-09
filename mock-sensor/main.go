@@ -1,33 +1,75 @@
 package main
 
 import (
+	"encoding/json"
+	"flag"
 	"fmt"
+	"log"
+	"slices"
+	"strings"
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
-	"log"
 )
 
-// Create a Mock client that sends out messages for tests cases
+// measurementTopic must match adapters.MeasurementTopic in the server.
+const measurementTopic = "homemos/measurements"
+
+// measurementMessage is the JSON payload of a sensor unit. A nil value is
+// sent as null and means the sensor for that quantity failed.
+type measurementMessage struct {
+	DeviceID    string    `json:"device_id"`
+	SentAt      time.Time `json:"sent_at"`
+	Temperature *float64  `json:"temperature"`
+	Humidity    *float64  `json:"humidity"`
+	Co2         *int      `json:"co2"`
+}
+
+// Create a Mock client that sends out messages for tests cases.
+//
+//	go run . -device mock-sensor-01 -fail humidity,co2
 func main() {
-	client := ConnectToBroker("localhost", 1883)
+	deviceID := flag.String("device", "mock-sensor-01", "device_id sent in the message (must exist in the devices table)")
+	fail := flag.String("fail", "", "comma-separated sensors to report as failed (null): temperature,humidity,co2")
+	flag.Parse()
+	failed := strings.Split(*fail, ",")
+
+	msg := measurementMessage{
+		DeviceID:    *deviceID,
+		SentAt:      time.Now().UTC(),
+		Temperature: valueOrNil(21.4, failed, "temperature"),
+		Humidity:    valueOrNil(45.2, failed, "humidity"),
+		Co2:         valueOrNil(612, failed, "co2"),
+	}
+	payload, err := json.Marshal(msg)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	client := ConnectToBroker("localhost", 1883, *deviceID)
 	defer client.Disconnect(2500)
 
-	message := "20 °C"
-	topic := "temperature/living-room/"
-	log.Printf("Sending message %s, to topic %s\n", message, topic)
-
-	if err := Publish(topic, client, message, 1); err != nil {
+	log.Printf("Sending message %s, to topic %s\n", payload, measurementTopic)
+	if err := Publish(measurementTopic, client, payload, 1); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func ConnectToBroker(broker string, port int) mqtt.Client {
+// valueOrNil returns nil if the sensor name is listed in failed.
+func valueOrNil[T any](v T, failed []string, name string) *T {
+	if slices.Contains(failed, name) {
+		return nil
+	}
+	return &v
+}
+
+func ConnectToBroker(broker string, port int, clientID string) mqtt.Client {
 	opts := mqtt.NewClientOptions()
 	opts.AddBroker(fmt.Sprintf("mqtt://%s:%d", broker, port))
 
+	opts.SetClientID(clientID)
+
 	// NOTE: Auth is not configured as of now
-	// opts.SetClientID()
 	// opts.SetUsername()
 	// opts.SetPassword()
 

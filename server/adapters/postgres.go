@@ -16,13 +16,17 @@ import (
 	"homemos/server/internal/ports"
 )
 
-// PostgresAdapter implements ports.MeasurementStore on top of TimescaleDB.
+// PostgresAdapter implements ports.MeasurementStore and ports.DeviceStore on
+// top of TimescaleDB.
 type PostgresAdapter struct {
 	pool   *pgxpool.Pool
 	logger *slog.Logger
 }
 
-var _ ports.MeasurementStore = (*PostgresAdapter)(nil)
+var (
+	_ ports.MeasurementStore = (*PostgresAdapter)(nil)
+	_ ports.DeviceStore      = (*PostgresAdapter)(nil)
+)
 
 // NewPostgresAdapter opens a connection pool and verifies it with a ping.
 // A nil logger discards all log output.
@@ -96,6 +100,19 @@ func (p *PostgresAdapter) ReadRoomHistory(ctx context.Context, room string, from
 		points = []models.HistoryPoint{}
 	}
 	return points, nil
+}
+
+// RoomOf returns the room the device is assigned to, or ports.ErrUnknownDevice.
+func (p *PostgresAdapter) RoomOf(ctx context.Context, deviceID string) (string, error) {
+	var room string
+	err := p.pool.QueryRow(ctx, `SELECT room FROM devices WHERE device_id = $1`, deviceID).Scan(&room)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ports.ErrUnknownDevice
+	}
+	if err != nil {
+		return "", fmt.Errorf("query room of device: %w", err)
+	}
+	return room, nil
 }
 
 // --- pure helpers (unit-tested without a database) ---

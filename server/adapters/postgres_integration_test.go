@@ -5,6 +5,7 @@ package adapters
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"homemos/server/internal/domain/models"
+	"homemos/server/internal/ports"
 )
 
 // Integration tests against a real TimescaleDB in a container.
@@ -429,6 +431,36 @@ func TestIntegrationReadRoomHistory(t *testing.T) {
 			if p.Time.Location() != time.UTC {
 				t.Errorf("point %d: want UTC location, got %v", i, p.Time.Location())
 			}
+		}
+	})
+}
+
+// --- RoomOf ---
+
+func TestIntegrationRoomOf(t *testing.T) {
+	ctx := context.Background()
+	if _, err := testAdapter.pool.Exec(ctx, "TRUNCATE devices"); err != nil {
+		t.Fatalf("truncate devices: %v", err)
+	}
+	if _, err := testAdapter.pool.Exec(ctx,
+		"INSERT INTO devices (device_id, room) VALUES ('esp32-test-01', 'wohnzimmer')"); err != nil {
+		t.Fatalf("insert device: %v", err)
+	}
+
+	t.Run("KnownDevice", func(t *testing.T) {
+		room, err := testAdapter.RoomOf(ctx, "esp32-test-01")
+		if err != nil {
+			t.Fatalf("RoomOf: %v", err)
+		}
+		if room != "wohnzimmer" {
+			t.Errorf("room: got %q, want wohnzimmer", room)
+		}
+	})
+
+	t.Run("UnknownDevice", func(t *testing.T) {
+		_, err := testAdapter.RoomOf(ctx, "ghost")
+		if !errors.Is(err, ports.ErrUnknownDevice) {
+			t.Fatalf("want ports.ErrUnknownDevice, got %v", err)
 		}
 	})
 }
