@@ -20,8 +20,14 @@ import (
 // WebAdapter is the HTTP server for web and mobile clients. It owns the
 // router, registers all routes and controls the server's lifecycle.
 type WebAdapter struct {
-	srv *http.Server
+	addr    string
+	handler http.Handler
 }
+
+var _ Adapter = (*WebAdapter)(nil)
+
+// shutdownTimeout is how long Start waits for open requests after ctx is done.
+const shutdownTimeout = 5 * time.Second
 
 // NewWebAdapter builds the router with all routes. The server listens on
 // addr (e.g. ":8080") once Start is called.
@@ -41,30 +47,42 @@ func NewWebAdapter(addr string, measurements ports.ReadMeasurements) (*WebAdapte
 	v1 := router.Group("/api/v1")
 	v1.GET("/rooms/:room/measurements/history", m.GetRoomHistory)
 
-	return &WebAdapter{srv: &http.Server{Addr: addr, Handler: router}}, nil
+	return &WebAdapter{addr: addr, handler: router}, nil
 }
 
-// Start runs the server in the background. The returned channel receives an
-// error if the server stops for any reason other than Shutdown.
-func (w *WebAdapter) Start() <-chan error {
+func (w *WebAdapter) Name() string { return "web" }
+
+// Start serves HTTP on the configured address and blocks until ctx is done
+// or the server fails. When ctx is done, open requests get shutdownTimeout
+// to finish. Each call uses a fresh http.Server, so Start can be called
+// again after a failure.
+func (w *WebAdapter) Start(ctx context.Context) error {
+	srv := &http.Server{Addr: w.addr, Handler: w.handler}
+
 	errCh := make(chan error, 1)
-	go func() {
-		if err := w.srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-		}
-	}()
-	return errCh
-}
+	go func() { errCh <- srv.ListenAndServe() }()
 
-// Shutdown stops the server gracefully, waiting for open requests until ctx expires.
-func (w *WebAdapter) Shutdown(ctx context.Context) error {
-	return w.srv.Shutdown(ctx)
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("http server: %w", err)
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("http shutdown: %w", err)
+	}
+	if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("http server: %w", err)
+	}
+	return nil
 }
 
 // Handler returns the router, e.g. to test the routes with httptest
 // without opening a port.
 func (w *WebAdapter) Handler() http.Handler {
-	return w.srv.Handler
+	return w.handler
 }
 
 // --- Default Handler ---

@@ -8,13 +8,8 @@ import (
 	"os/signal"
 	"time"
 
-	mqtt "github.com/mochi-mqtt/server/v2"
-	"github.com/mochi-mqtt/server/v2/hooks/auth"
-	"github.com/mochi-mqtt/server/v2/listeners"
-
 	"homemos/server/adapters"
 	"homemos/server/internal/domain/services"
-	"homemos/server/internal/logging"
 )
 
 const (
@@ -47,38 +42,17 @@ func main() {
 	// Service Setup
 	measurementService := services.NewMeasurementService(measurementStore)
 
-	// HTTP Server for Web and Mobile
+	// Inbound Adapters: each one only gets the ports it needs.
 	web, err := adapters.NewWebAdapter(httpAddr, measurementService)
 	if err != nil {
 		log.Fatalf("create web adapter: %v", err)
 	}
-	webErr := web.Start()
-
-	// TODO: Move message broker to seperate adapter file
-	// MQTT Broker for IoT Devices
-	mq := mqtt.New(nil)
-	_ = mq.AddHook(new(auth.AllowHook), nil)
-	_ = mq.AddHook(new(logging.LogHook), nil)
-	if err := mq.AddListener(listeners.NewTCP(listeners.Config{ID: "tcp", Address: mqttAddr})); err != nil {
-		log.Fatalf("add mqtt listener: %v", err)
-	}
-	go func() {
-		if err := mq.Serve(); err != nil {
-			logger.Error("mqtt broker stopped", "err", err)
-		}
-	}()
-
-	// Shutdown: wait for Ctrl+C or a failing HTTP server
-	select {
-	case <-ctx.Done():
-	case err := <-webErr:
-		logger.Error("http server stopped", "err", err)
+	mq, err := adapters.NewMQTTAdapter(mqttAddr)
+	if err != nil {
+		log.Fatalf("create mqtt adapter: %v", err)
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := web.Shutdown(shutdownCtx); err != nil {
-		logger.Error("http shutdown", "err", err)
-	}
-	_ = mq.Close()
+	// Runs all adapters concurrently until Ctrl+C. A failing adapter is
+	// logged and restarted without affecting the others.
+	adapters.RunAll(ctx, logger, web, mq)
 }
