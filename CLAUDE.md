@@ -68,4 +68,4 @@ Database credentials are in `server/.env`, which is not in git. The Make targets
 - Test times derive from a fixed base time such as `t0`, not `time.Now()`.
 - Migrations are goose SQL files in `server/migrations`, named `YYYYMMDDHHMMSS_description.sql`, with an Up and a Down part. Change the schema through a new migration; existing ones may already have been applied.
 - Commit messages look like `feat: Add web adapter with endpoint for room history.`: a type (`feat`, `fix`, `refactor`, `test`, `chore`), a capitalised sentence ending in a period, then a wrapped body explaining what and why if the subject is not enough. No footer or trailer lines.
-- Commit directly to `main`, without a feature branch, unless Max asks for one. Commit and push only when asked.
+- During the initial setup, commit directly to `main`. Later, new features will go through feature branches; Max decides when to switch, and this line is updated then. Commit and push only when asked.
