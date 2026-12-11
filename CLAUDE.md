@@ -63,7 +63,7 @@ Database credentials are in `server/.env`, which is not in git. The Make targets
 
 ## Conventions
 
-- Code, comments, documentation and commit messages are in English. In conversation, use the language Max writes in.
+- Code, comments, documentation and commit messages are in English. Conversation with Max is in German, even when he writes in English or the code, tickets or other documents are partly or entirely in English.
 - Tests use the standard library with hand-written fakes, no assertion or mocking library. Integration tests have the build tag `integration` and names starting with `TestIntegration`, because `make test-integration` selects them by that prefix.
 - Test times derive from a fixed base time such as `t0`, not `time.Now()`.
 - Migrations are goose SQL files in `server/migrations`, named `YYYYMMDDHHMMSS_description.sql`, with an Up and a Down part. Change the schema through a new migration; existing ones may already have been applied.
