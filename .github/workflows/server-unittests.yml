@@ -3,8 +3,14 @@ name: Run Tests
 on:
   push:
     branches: [ "main" ]
+    paths: &code-paths
+      - "server/**"
+      - "mock-sensor/**"
+      - "Makefile"
+      - ".github/workflows/server-unittests.yml"
   pull_request:
     branches: [ "main" ]
+    paths: *code-paths
 
 permissions:
   contents: read
